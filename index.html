@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Control de Finanzas</title>
+
+  <!-- Bootstrap -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+  <style>
+    body {
+      background-color: #f8f9fa;
+    }
+    .card {
+      margin-top: 20px;
+    }
+    .totales .card {
+      text-align: center;
+      font-weight: bold;
+      color: #fff;
+      font-size: 1.2rem;
+    }
+    .ingresos { background-color: #28a745; }
+    .egresos { background-color: #dc3545; }
+    .saldo   { background-color: #007bff; }
+
+    .table-hover tbody tr:hover {
+      background-color: #e9f7ef;
+    }
+  </style>
+</head>
+
+<body>
+<div class="container">
+
+  <h1 class="text-center my-4">📊 Control de Ingresos y Egresos</h1>
+
+  <!-- FORMULARIO -->
+  <div class="card p-4 shadow">
+    <form id="finanzasForm" class="row g-3">
+
+      <div class="col-md-3">
+        <label class="form-label">Fecha</label>
+        <input type="date" class="form-control" id="fecha" required>
+      </div>
+
+      <div class="col-md-5">
+        <label class="form-label">Descripción</label>
+        <input type="text" class="form-control" id="descripcion" required>
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">Ingreso</label>
+        <input type="number" class="form-control" id="ingreso" step="0.01">
+      </div>
+
+      <div class="col-md-2">
+        <label class="form-label">Egreso</label>
+        <input type="number" class="form-control" id="egreso" step="0.01">
+      </div>
+
+      <div class="col-12 text-center">
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+
+    </form>
+
+    <div id="mensaje" class="mt-3"></div>
+  </div>
+
+  <!-- TOTALES -->
+  <div class="row totales mt-4">
+    <div class="col-md-4">
+      <div class="card ingresos shadow">
+        <div class="card-body">
+          Ingresos<br><span id="totalIngresos">₡0,00</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card egresos shadow">
+        <div class="card-body">
+          Egresos<br><span id="totalEgresos">₡0,00</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card saldo shadow">
+        <div class="card-body">
+          Saldo<br><span id="totalSaldo">₡0,00</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLA -->
+  <div class="card mt-4 shadow">
+    <div class="card-body">
+      <h5>Historial</h5>
+      <table class="table table-striped table-hover" id="tablaFinanzas">
+        <thead class="table-dark">
+          <tr>
+            <th>Fecha</th>
+            <th>Descripción</th>
+            <th>Ingreso</th>
+            <th>Egreso</th>
+            <th>Saldo</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- JS -->
+<script>
+const scriptURL = "https://script.google.com/macros/s/AKfycbz1JYR_2dQObttIwle5Nkjb5BADjIjhpGaapYOTpSajgS3HYr4c1n1mTreHdOIoUkso/exec";
+
+// Formato moneda Costa Rica
+const formatoCRC = new Intl.NumberFormat('es-CR', {
+  style: 'currency',
+  currency: 'CRC'
+});
+
+// Mensajes
+function mostrarMensaje(texto, tipo){
+  const div = document.getElementById("mensaje");
+  div.className = "alert alert-" + tipo;
+  div.innerText = texto;
+}
+
+// Reset botón
+function resetBtn(btn){
+  btn.disabled = false;
+  btn.innerText = "Guardar";
+}
+
+// Evento formulario
+document.getElementById("finanzasForm").addEventListener("submit", async function(e){
+  e.preventDefault();
+
+  const btn = e.target.querySelector("button");
+  btn.disabled = true;
+  btn.innerText = "Guardando...";
+
+  const datos = {
+    fecha: document.getElementById("fecha").value,
+    descripcion: document.getElementById("descripcion").value.trim(),
+    ingreso: parseFloat(document.getElementById("ingreso").value) || 0,
+    egreso: parseFloat(document.getElementById("egreso").value) || 0
+  };
+
+  // Validaciones
+  if (!datos.descripcion) {
+    mostrarMensaje("⚠️ La descripción es obligatoria", "danger");
+    resetBtn(btn);
+    return;
+  }
+
+  if (datos.ingreso <= 0 && datos.egreso <= 0) {
+    mostrarMensaje("⚠️ Debe ingresar un monto", "danger");
+    resetBtn(btn);
+    return;
+  }
+
+  try {
+    const res = await fetch(scriptURL, {
+	method: "POST",
+	headers: {
+    "Content-Type": "application/json"
+	},
+	body: JSON.stringify(datos),
+	mode: "cors"
+	});
+
+    const result = await res.json();
+
+    if (result.status === "success") {
+      mostrarMensaje("✅ Guardado correctamente", "success");
+      e.target.reset();
+      cargarDatos();
+    } else {
+      throw new Error(result.message);
+    }
+
+  } catch (error) {
+    mostrarMensaje("❌ Error: " + error.message, "danger");
+  }
+
+  resetBtn(btn);
+});
+
+// Cargar datos
+async function cargarDatos(){
+  try {
+    const res = await fetch(scriptURL + "?read=true");
+    const data = await res.json();
+
+    const tbody = document.querySelector("#tablaFinanzas tbody");
+    tbody.innerHTML = "";
+
+    let totalIngresos = 0;
+    let totalEgresos = 0;
+
+    data.forEach(row => {
+      const ingreso = parseFloat(row.ingreso) || 0;
+      const egreso = parseFloat(row.egreso) || 0;
+
+      totalIngresos += ingreso;
+      totalEgresos += egreso;
+
+      const saldo = totalIngresos - totalEgresos;
+
+      tbody.innerHTML += `
+        <tr>
+          <td>${row.fecha}</td>
+          <td>${row.descripcion}</td>
+          <td>${formatoCRC.format(ingreso)}</td>
+          <td>${formatoCRC.format(egreso)}</td>
+          <td>${formatoCRC.format(saldo)}</td>
+        </tr>
+      `;
+    });
+
+    document.getElementById("totalIngresos").innerText = formatoCRC.format(totalIngresos);
+    document.getElementById("totalEgresos").innerText = formatoCRC.format(totalEgresos);
+    document.getElementById("totalSaldo").innerText = formatoCRC.format(totalIngresos - totalEgresos);
+
+  } catch (error) {
+    mostrarMensaje("Error al cargar datos", "danger");
+  }
+}
+
+// Inicial
+cargarDatos();
+</script>
+
+</body>
+</html>
